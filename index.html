@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+  <meta name="apple-mobile-web-app-title" content="Qo'ng'iroq"/>
+  <link rel="manifest" href="/manifest.json"/>
+  <link rel="apple-touch-icon" href="/icon-192.png"/>
+  <title>Qo'ng'iroq</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, sans-serif;
+      background: #0a0a0a;
+      color: #fff;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+
+    /* ── Holat ekranlari ── */
+    .screen { display: none; flex-direction: column; align-items: center; gap: 24px; width: 100%; padding: 32px; }
+    .screen.active { display: flex; }
+
+    /* Avatar doirasi */
+    .avatar {
+      width: 100px; height: 100px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #2563eb, #7c3aed);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 42px;
+      box-shadow: 0 0 0 8px rgba(99,102,241,0.2), 0 0 0 16px rgba(99,102,241,0.1);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 8px rgba(99,102,241,0.2), 0 0 0 16px rgba(99,102,241,0.1); }
+      50% { box-shadow: 0 0 0 12px rgba(99,102,241,0.3), 0 0 0 24px rgba(99,102,241,0.1); }
+    }
+
+    .caller-name { font-size: 28px; font-weight: 600; }
+    .status-text { font-size: 15px; color: #888; }
+
+    /* Tugmalar */
+    .btn-row { display: flex; gap: 40px; margin-top: 16px; }
+    .btn {
+      width: 68px; height: 68px;
+      border-radius: 50%;
+      border: none;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 26px;
+      transition: transform 0.1s, opacity 0.2s;
+    }
+    .btn:active { transform: scale(0.92); }
+    .btn-accept { background: #22c55e; }
+    .btn-reject { background: #ef4444; }
+    .btn-hangup  { background: #ef4444; }
+    .btn-mute   { background: #333; }
+    .btn-speaker { background: #333; }
+    .btn.active  { background: #6366f1; }
+
+    /* Timer */
+    #call-timer { font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; color: #22c55e; }
+
+    /* Setup ekrani */
+    .setup-card {
+      background: #1a1a1a;
+      border-radius: 16px;
+      padding: 24px;
+      width: 100%;
+      max-width: 340px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .setup-card h2 { font-size: 18px; font-weight: 600; }
+    .setup-card p  { font-size: 14px; color: #888; line-height: 1.5; }
+    .btn-setup {
+      padding: 14px;
+      border-radius: 12px;
+      border: none;
+      background: #6366f1;
+      color: #fff;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+    .btn-setup:disabled { opacity: 0.5; cursor: not-allowed; }
+    .status-dot {
+      display: inline-block;
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: #888;
+      margin-right: 6px;
+    }
+    .status-dot.green { background: #22c55e; }
+    #setup-status { font-size: 13px; color: #888; }
+
+    audio { display: none; }
+  </style>
+</head>
+<body>
+
+<!-- 1. Setup ekrani -->
+<div id="screen-setup" class="screen active">
+  <div class="setup-card">
+    <h2>📲 Qo'ng'iroq tizimi</h2>
+    <p>Qo'ng'iroqlarni qabul qilish uchun Push notificationga ruxsat bering.</p>
+    <p id="setup-status"><span class="status-dot" id="dot-push"></span>Push notification</p>
+    <button class="btn-setup" id="btn-enable" onclick="enablePush()">Ruxsat berish</button>
+  </div>
+</div>
+
+<!-- 2. Kutish ekrani -->
+<div id="screen-idle" class="screen">
+  <div style="font-size:48px">📵</div>
+  <p class="caller-name" style="font-size:20px">Tayyor</p>
+  <p class="status-text">Qo'ng'iroq kutilmoqda...</p>
+</div>
+
+<!-- 3. Kiruvchi qo'ng'iroq ekrani -->
+<div id="screen-incoming" class="screen">
+  <div class="avatar" id="incoming-avatar">👤</div>
+  <p class="caller-name" id="incoming-name">Noma'lum</p>
+  <p class="status-text">Qo'ng'iroq qilmoqda...</p>
+  <div class="btn-row">
+    <button class="btn btn-reject" onclick="rejectCall()" title="Rad etish">📵</button>
+    <button class="btn btn-accept" onclick="acceptCall()" title="Qabul qilish">📞</button>
+  </div>
+</div>
+
+<!-- 4. Aktiv qo'ng'iroq ekrani -->
+<div id="screen-active" class="screen">
+  <div class="avatar" style="animation:none">👤</div>
+  <p class="caller-name" id="active-name">Noma'lum</p>
+  <div id="call-timer">0:00</div>
+  <div class="btn-row">
+    <button class="btn btn-mute" id="btn-mute" onclick="toggleMute()" title="Mikrofon">🎤</button>
+    <button class="btn btn-hangup" onclick="hangUp()" title="Tugatish">📵</button>
+    <button class="btn btn-speaker" id="btn-speaker" onclick="toggleSpeaker()" title="Dinamik">🔈</button>
+  </div>
+</div>
+
+<audio id="ringtone" loop>
+  <source src="data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAA..." type="audio/wav"/>
+</audio>
+<audio id="remote-audio" autoplay playsinline></audio>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+// ── Konfiguratsiya ──────────────────────────────────────────────
+const OWNER_ID = 'owner'; // Bu sizning ID-ingiz — o'zgartirmang
+const socket = io();
+
+let peerConnection = null;
+let localStream = null;
+let currentCallerId = null;
+let timerInterval = null;
+let isMuted = false;
+let callSeconds = 0;
+
+const iceConfig = {
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' }
+  ]
+};
+
+// ── Ekran boshqaruvi ────────────────────────────────────────────
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('screen-' + id).classList.add('active');
+}
+
+// ── Setup: Push notification ────────────────────────────────────
+async function enablePush() {
+  const btn = document.getElementById('btn-enable');
+  btn.disabled = true;
+  btn.textContent = 'Yuklanmoqda...';
+
+  try {
+    // Service Worker ro'yxatga olish
+    const reg = await navigator.serviceWorker.register('/sw.js');
+    await navigator.serviceWorker.ready;
+
+    // VAPID key olish
+    const { publicKey } = await fetch('/api/vapid-key').then(r => r.json());
+
+    // Push ruxsati so'rash
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') {
+      alert('Push notificationga ruxsat berilmadi!');
+      btn.disabled = false;
+      btn.textContent = 'Ruxsat berish';
+      return;
+    }
+
+    // Subscribe bo'lish
+    const sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(publicKey)
+    });
+
+    // Serverga yuborish
+    await fetch('/api/subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(sub)
+    });
+
+    document.getElementById('dot-push').className = 'status-dot green';
+    document.getElementById('setup-status').innerHTML =
+      '<span class="status-dot green"></span>Push notification ✅';
+
+    // Socket-ga o'zini tanishtirish
+    socket.emit('register', OWNER_ID);
+
+    setTimeout(() => showScreen('idle'), 800);
+
+  } catch (err) {
+    console.error(err);
+    btn.disabled = false;
+    btn.textContent = 'Qayta urinish';
+    alert('Xatolik: ' + err.message);
+  }
+}
+
+// ── Service Worker xabarlarini qabul qilish ─────────────────────
+navigator.serviceWorker?.addEventListener('message', (event) => {
+  const data = event.data;
+  if (data?.type === 'incoming_call') {
+    showIncomingCall(data.callerId, data.callerName);
+  }
+});
+
+// ── Socket orqali ham offer qabul qilish ───────────────────────
+socket.on('connect', () => {
+  // Agar ilgari ro'yxatdan o'tgan bo'lsa
+  if (localStorage.getItem('push_enabled')) {
+    socket.emit('register', OWNER_ID);
+    showScreen('idle');
+  }
+});
+
+socket.on('offer', async ({ from, callerName, offer }) => {
+  currentCallerId = from;
+  showIncomingCall(from, callerName);
+
+  peerConnection = new RTCPeerConnection(iceConfig);
+  setupPeerEvents();
+
+  await peerConnection.setRemoteDescription(new RTCSessionDescription(offer));
+});
+
+socket.on('ice-candidate', ({ candidate }) => {
+  if (peerConnection && candidate) {
+    peerConnection.addIceCandidate(new RTCIceCandidate(candidate)).catch(console.error);
+  }
+});
+
+socket.on('hangup', () => endCall(false));
+socket.on('rejected', () => endCall(false));
+
+// ── Kiruvchi qo'ng'iroq UI ──────────────────────────────────────
+function showIncomingCall(callerId, callerName) {
+  currentCallerId = callerId;
+  document.getElementById('incoming-name').textContent = callerName || 'Noma\'lum';
+  document.getElementById('active-name').textContent = callerName || 'Noma\'lum';
+  showScreen('incoming');
+}
+
+// ── Qo'ng'iroqni qabul qilish ───────────────────────────────────
+async function acceptCall() {
+  try {
+    localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+
+    if (!peerConnection) {
+      peerConnection = new RTCPeerConnection(iceConfig);
+      setupPeerEvents();
+    }
+
+    localStream.getTracks().forEach(track => peerConnection.addTrack(track, localStream));
+
+    const answer = await peerConnection.createAnswer();
+    await peerConnection.setLocalDescription(answer);
+
+    socket.emit('answer', { to: currentCallerId, answer });
+
+    showScreen('active');
+    startTimer();
+  } catch (err) {
+    console.error('Mikrofon xatosi:', err);
+    alert('Mikrofonga ruxsat bering!');
+  }
+}
+
+// ── Qo'ng'iroqni rad etish ──────────────────────────────────────
+function rejectCall() {
+  socket.emit('reject', { to: currentCallerId });
+  currentCallerId = null;
+  showScreen('idle');
+}
+
+// ── Qo'ng'iroqni tugatish ───────────────────────────────────────
+function hangUp() {
+  socket.emit('hangup', { to: currentCallerId });
+  endCall(true);
+}
+
+function endCall(local = true) {
+  if (peerConnection) {
+    peerConnection.close();
+    peerConnection = null;
+  }
+  if (localStream) {
+    localStream.getTracks().forEach(t => t.stop());
+    localStream = null;
+  }
+  const remoteAudio = document.getElementById('remote-audio');
+  remoteAudio.srcObject = null;
+  stopTimer();
+  currentCallerId = null;
+  showScreen('idle');
+}
+
+// ── PeerConnection hodisalari ───────────────────────────────────
+function setupPeerEvents() {
+  peerConnection.onicecandidate = ({ candidate }) => {
+    if (candidate) {
+      socket.emit('ice-candidate', { to: currentCallerId, candidate });
+    }
+  };
+
+  peerConnection.ontrack = ({ streams }) => {
+    const remoteAudio = document.getElementById('remote-audio');
+    remoteAudio.srcObject = streams[0];
+  };
+}
+
+// ── Mikrofon o'chirish/yoqish ───────────────────────────────────
+function toggleMute() {
+  if (!localStream) return;
+  isMuted = !isMuted;
+  localStream.getAudioTracks().forEach(t => t.enabled = !isMuted);
+  const btn = document.getElementById('btn-mute');
+  btn.textContent = isMuted ? '🔇' : '🎤';
+  btn.classList.toggle('active', isMuted);
+}
+
+// ── Dinamik (speakerphone) ──────────────────────────────────────
+function toggleSpeaker() {
+  const btn = document.getElementById('btn-speaker');
+  btn.classList.toggle('active');
+  btn.textContent = btn.classList.contains('active') ? '🔊' : '🔈';
+}
+
+// ── Qo'ng'iroq vaqt hisoblagichi ────────────────────────────────
+function startTimer() {
+  callSeconds = 0;
+  timerInterval = setInterval(() => {
+    callSeconds++;
+    const m = Math.floor(callSeconds / 60);
+    const s = callSeconds % 60;
+    document.getElementById('call-timer').textContent =
+      `${m}:${s.toString().padStart(2, '0')}`;
+  }, 1000);
+}
+
+function stopTimer() {
+  clearInterval(timerInterval);
+  timerInterval = null;
+  document.getElementById('call-timer').textContent = '0:00';
+}
+
+// ── Yordamchi: VAPID key konvertatsiya ─────────────────────────
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - base64String.length % 4) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = atob(base64);
+  return new Uint8Array([...rawData].map(c => c.charCodeAt(0)));
+}
+</script>
+</body>
+</html>

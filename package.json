@@ -1,0 +1,20 @@
+{
+  "name": "call-app",
+  "version": "1.0.0",
+  "description": "Telegram orqali WebRTC ovozli qo'ng'iroq tizimi",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "nodemon server/index.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.0.0",
+    "express": "^4.18.0",
+    "node-telegram-bot-api": "^0.64.0",
+    "socket.io": "^4.7.0",
+    "web-push": "^3.6.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.0"
+  }
+}
